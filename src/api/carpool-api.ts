@@ -1,4 +1,5 @@
 import { validateCarpoolSchedule } from "../shared/carpool-schedule.ts";
+import { withFormerIds } from "./carpool-member-lookup.ts";
 import { buildCarpoolShare, carpoolShareRows, type CarpoolShareInput } from "../shared/carpool-share.ts";
 import { parseGroupSettings, validateGroupSettings, parseRebuildSnapshot, validateRebuildSnapshot, checkRebuildParticipants, proposeCarpoolRebuild, type DirectionalAssignment, type DirectionalIssue, type RebuildSnapshot } from "./carpool-rebuild.ts";
 import { HttpError, activeRosterIdentity, listActiveRosterIdentities, type D1Database, type MeetingReferenceAccess } from "@lancerlogin/module-sdk/api";
@@ -110,7 +111,8 @@ async function prepareCarpoolImport(db: D1Database, planId: string, input: unkno
     db.prepare("SELECT direction,rider_id,vehicle_person_id FROM carpool_assignments WHERE installation_id=? AND plan_id=?").bind(installationId, planId).all<Row>(),
   ]);
   const existingRows = existingResult.results ?? []; const roster = rosterResult.results ?? [];
-  const rosterByExternalId = new Map(roster.map(member => [member.externalId.toLocaleLowerCase(), member]));
+  // A member found by an ID they had before an Admin changed it (Core's former IDs) is still that member.
+  const rosterByExternalId = await withFormerIds(db, installationId, new Map(roster.map(member => [member.externalId.toLocaleLowerCase(), member])), imported.people.map(person => person.memberExternalId), member => member);
   const used = new Set<string>(); let added = 0; let updated = 0; let preserved = 0;
   const changes = imported.people.map(person => {
     const member = person.memberExternalId ? rosterByExternalId.get(person.memberExternalId.toLocaleLowerCase()) : undefined;
@@ -313,7 +315,10 @@ async function restorePlan(db: D1Database, actor: string, value: unknown) {
   if (!object(value) || value.format !== "lancerlogin-carpool-plan" || ![1, 2, 3, 4].includes(Number(value.schemaVersion)) || !object(value.plan) || !Array.isArray(value.people) || !Array.isArray(value.assignments) || !Array.isArray(value.unresolved)) throw new HttpError(400, "This is not a supported Carpool plan backup");
   if (value.people.length > 500 || value.assignments.length > 1_000 || value.unresolved.length > 1_000) throw new HttpError(400, "Carpool backup is too large for plan restore");
   const sourcePlan = value.plan; if (value.schemaVersion === 4 && ["timeZone", "outboundDepartureAt", "returnDepartureAt"].some(key => !Object.hasOwn(sourcePlan, key))) throw new HttpError(400, "Carpool backup is missing trip timing"); if (Number(value.schemaVersion) >= 2 && !["both", "outbound", "return"].includes(String(sourcePlan.tripScope))) throw new HttpError(400, "Carpool backup is missing its trip scope"); const restoredPlan = planInput({ title: sourcePlan.title, destination: sourcePlan.destination, eventReference: sourcePlan.eventReference, eventTitleSnapshot: sourcePlan.eventTitleSnapshot, eventStartsAtSnapshot: sourcePlan.eventStartsAtSnapshot, radiusMiles: sourcePlan.radiusMiles, preferredRadiusMiles: sourcePlan.preferredRadiusMiles, notes: sourcePlan.notes, archived: false, tripScope: value.schemaVersion === 1 ? "both" : sourcePlan.tripScope, timeZone: Object.hasOwn(sourcePlan, "timeZone") ? sourcePlan.timeZone : "UTC", outboundDepartureAt: sourcePlan.outboundDepartureAt ?? null, returnDepartureAt: sourcePlan.returnDepartureAt ?? null });
-  const roster = await listActiveRosterIdentities(db, installationId); const activeRosterByExternalId = new Map((roster.results ?? []).map((member) => [member.externalId.toLocaleLowerCase(), member.id]));
+  // A backup written before an Admin changed a member's ID names them by the old one (Core's former IDs).
+  const roster = await listActiveRosterIdentities(db, installationId);
+  const activeRosterByExternalId = await withFormerIds(db, installationId, new Map((roster.results ?? []).map((member) => [member.externalId.toLocaleLowerCase(), member.id])),
+    value.people.flatMap((item) => object(item) ? [item.memberExternalId, item.importSourceMemberExternalId].filter((typed): typed is string => typeof typed === "string") : []), (member) => member.id);
   const planId = crypto.randomUUID(); const now = new Date().toISOString(); const people = new Map<string, { id: string; value: ReturnType<typeof personInput>; sourceRow: number | null; importIdentity: string | null; importSnapshotJson: string | null }>(); const importIdentities = new Set<string>();
   for (const item of value.people) {
     if (!object(item) || typeof item.id !== "string" || !item.id || people.has(item.id)) throw new HttpError(400, "Carpool backup contains an invalid participant");
