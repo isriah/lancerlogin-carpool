@@ -27,6 +27,7 @@ Carpool is opt-in. An installation includes it only by listing it in the `lancer
 | --- | --- | --- |
 | 1.0.x | `>=2.0.0-beta.11 <3.0.0` (Modular 2.0.0-beta.11 and later 2.x releases) | 1 |
 | 1.1.x | `>=2.0.0-beta.11 <3.0.0` (as 1.0.x; finding a member by a former ID needs Core 2.1.0-beta.24, the first Core with module SDK 1.19.0) | 1 |
+| 1.2.x | `>=2.1.0-beta.23 <3.0.0` (Modular 2.1.0-beta.23 and later 2.x releases; the plugin now carries tests that an older Core refuses to compose, so a 2.0.x installation stays on 1.1.x) | 1 |
 
 The supported Core range is the `lancerlogin.core` field in `package.json`. Composition refuses this plugin for a Core outside that range, before an installation build or web update starts. React, Leaflet and `@lancerlogin/module-sdk` are peer dependencies provided by Core.
 
