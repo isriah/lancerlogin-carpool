@@ -2,6 +2,10 @@
 
 All notable changes to the LancerLogin Carpool plugin. Versions follow LancerLogin's release rules: stable `X.Y.Z`, beta `X.Y.Z-beta.N`. Full patch notes for each release are in [docs/releases](docs/releases/README.md).
 
+## [1.2.1] - 2026-12-27
+
+No visible changes. The LancerLogin-side tests the plugin carries now also accept Core 2.1.0-beta.26, which has a newer backup format. Works with the same Core releases as 1.2.0; no migration. [Release notes](docs/releases/v1.2.1.md).
+
 ## [1.2.0] - 2026-12-21
 
 No changes to Carpool itself. The plugin now carries the rest of the tests LancerLogin runs against it. It needs LancerLogin Core 2.1.0-beta.23 or later (`>=2.1.0-beta.23 <3.0.0`), the first Core that can build a plugin carrying those tests; an installation on LancerLogin 2.0.x stays on v1.1.0. See [v1.2.0](docs/releases/v1.2.0.md).
